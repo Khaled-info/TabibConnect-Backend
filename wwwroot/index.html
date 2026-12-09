@@ -1,0 +1,1805 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TabibConnect - Votre médecin, partout en Tunisie</title>
+
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        teal: {
+                            50: '#F2F9F9',
+                            100: '#E2F4F3',
+                            200: '#B2E2DF',
+                            500: '#00897B',
+                            600: '#00796B',
+                            700: '#005B4F',
+                            800: '#004D40',
+                            900: '#00332B'
+                        },
+                        navy: {
+                            800: '#1E1B4B',
+                            900: '#0F2537'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- FontAwesome 6 Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- React 18 & Babel Standalone -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #F8FAF9;
+            color: #0F172A;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-[#F8FAF9] min-h-screen text-slate-800 antialiased selection:bg-teal-500 selection:text-white">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Auto-detect host URL (same origin or default localhost)
+        let API_BASE_URL = window.location.origin.includes("http") ? window.location.origin : "http://localhost:5190";
+
+        // 24 Tunisian Governorates
+        const GOVERNORATES = [
+            "Tunis", "Ariana", "Ben Arous", "Manouba", "Nabeul", "Zaghouan", "Bizerte", "Béja",
+            "Jendouba", "Le Kef", "Siliana", "Sousse", "Monastir", "Mahdia", "Sfax", "Kairouan",
+            "Kasserine", "Sidi Bouzid", "Gabès", "Medenine", "Tataouine", "Gafsa", "Tozeur", "Kebili"
+        ];
+
+        const GOVERNORATE_DELEGATIONS = {
+            "Tunis": ["Centre Ville", "La Marsa", "Carthage", "Le Bardo", "Sidi Hassine", "El Menzah"],
+            "Ariana": ["Ariana Ville", "La Soukra", "Mnihla", "Raoued"],
+            "Ben Arous": ["Ben Arous", "Ezzahra", "Rades", "Megrine", "Hammam Lif"],
+            "Sousse": ["Sousse Ville", "Kantaoui", "Hammam Sousse", "Akouda", "Sousse Riadh"],
+            "Monastir": ["Monastir Ville", "Téboulba", "Ksar Hellal", "Moknine", "Jammel"],
+            "Sfax": ["Sfax Ville", "Sfax Sud", "Sakiet Ezzit", "Sakiet Eddaier"],
+            "Kasserine": ["Centre Ville", "Thala", "Sbeitla", "Feriana", "Foussana", "Haïdra"]
+        };
+
+        const SPECIALTIES = [
+            "Médecine Générale", "Cardiologie", "Dermatologie", "Pédiatrie", "Gynécologie Obstétrique",
+            "Ophtalmologie", "Oto-Rhino-Laryngologie (ORL)", "Neurologie", "Psychiatrie", "Traumatologie Orthopédie",
+            "Gastro-Entérologie", "Pneumologie", "Endocrinologie", "Chirurgie Dentaire", "Urgences Médicales"
+        ];
+
+        const INITIAL_PATIENT = {
+            id: "pat_1", userId: "u_pat_1", name: "Amine Ben Ammor", phone: "+216 98 123 456",
+            birthDate: "14/05/1990", gender: "Homme", governorate: "Kasserine", delegation: "Centre Ville",
+            bloodType: "O+", allergies: "Pénicilline", antecedents: "Hypertension artérielle légère",
+            relatives: [
+                { id: "rel_1", name: "Youssef Ben Ammor", relation: "Enfant" },
+                { id: "rel_2", name: "Sarra Ben Ammor", relation: "Conjoint" }
+            ]
+        };
+
+        const INITIAL_DOCTOR = {
+            id: "doc_1", userId: "u_doc_1", name: "Dr. Mohamed Ben Salah", orderNumber: "TN-12845",
+            specialtyName: "Cardiologie", governorate: "Tunis", delegation: "Centre Ville",
+            bio: "Spécialiste en cardiologie interventionnelle avec plus de 15 ans d'expérience.",
+            priceDt: 60, rating: 4.9, reviewCount: 42, isFavorite: true, offersInPerson: true, offersTeleconsultation: false,
+            availableSlots: ["08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "14:00", "15:30", "16:00"]
+        };
+
+        async function apiCall(method, path, body = null) {
+            try {
+                const options = {
+                    method,
+                    headers: { "Content-Type": "application/json; charset=UTF-8" }
+                };
+                if (body) options.body = JSON.stringify(body);
+                const res = await fetch(`${API_BASE_URL}${path}`, options);
+                return await res.json();
+            } catch (e) {
+                return { status: "error", message: e.message };
+            }
+        }
+
+        function calculateAge(birthDateStr) {
+            if (!birthDateStr) return "29 ans";
+            try {
+                const parts = birthDateStr.includes("/") ? birthDateStr.split("/") : birthDateStr.split("-");
+                if (parts.length >= 3) {
+                    const birthYear = parts[0].length === 4 ? parseInt(parts[0]) : parseInt(parts[2]);
+                    const age = Math.max(1, new Date().getFullYear() - birthYear);
+                    return `${age} ans`;
+                }
+            } catch (_) {}
+            return "29 ans";
+        }
+
+        function formatDateInput(input) {
+            const digits = input.replace(/\D/g, "").slice(0, 8);
+            let result = "";
+            for (let i = 0; i < digits.length; i++) {
+                if (i === 2 || i === 4) result += "/";
+                result += digits[i];
+            }
+            return result;
+        }
+
+        function TabibConnectLogo({ size = "md", dark = false }) {
+            const iconSizes = { sm: "w-8 h-8", md: "w-11 h-11", lg: "w-14 h-14" };
+            const textSizes = { sm: "text-lg", md: "text-2xl", lg: "text-3xl" };
+            return (
+                <div className="flex items-center gap-3">
+                    <div className={`${iconSizes[size]} rounded-2xl ${dark ? "bg-white text-teal-600" : "bg-teal-600 text-white"} flex items-center justify-center shadow-md relative`}>
+                        <div className="relative flex items-center justify-center">
+                            <i className="fa-solid fa-plus text-lg"></i>
+                            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-orange-500 rounded-full border-2 border-white"></span>
+                        </div>
+                    </div>
+                    <div>
+                        <div className={`font-extrabold tracking-tight ${textSizes[size]} flex items-center`}>
+                            <span className={dark ? "text-white" : "text-slate-900"}>Tabib</span>
+                            <span className={dark ? "text-teal-200" : "text-teal-600"}>Connect</span>
+                        </div>
+                        <p className={`text-[10px] font-medium leading-none ${dark ? "text-white/80" : "text-slate-500"}`}>
+                            Votre médecin, partout en Tunisie
+                        </p>
+                    </div>
+                </div>
+            );
+        }
+
+        function Header({ userRole, currentPatient, doctorProfile, onNavigate, onLogout, serverStatus }) {
+            const [showMenu, setShowMenu] = useState(false);
+            const name = userRole === "DOCTOR" ? doctorProfile.name : currentPatient.name;
+
+            return (
+                <header className="bg-gradient-to-r from-[#0F2537] via-[#005B4F] to-[#00897B] text-white shadow-md sticky top-0 z-40">
+                    <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+                        <TabibConnectLogo size="sm" dark={true} />
+
+                        <div className="flex items-center gap-3">
+                            <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-white/10 rounded-full text-xs font-semibold">
+                                <span className={`w-2 h-2 rounded-full ${serverStatus ? "bg-emerald-400" : "bg-amber-400 animate-pulse"}`}></span>
+                                <span>{serverStatus ? "API BDD Connectée" : "Mode Hors Ligne / Mock"}</span>
+                            </div>
+
+                            <div className="relative">
+                                <button
+                                    onClick={() => setShowMenu(!showMenu)}
+                                    className="flex items-center gap-2 p-1.5 rounded-full bg-white/15 hover:bg-white/25 transition-all text-xs font-bold"
+                                >
+                                    <div className="w-8 h-8 rounded-full bg-teal-500 flex items-center justify-center text-white text-sm font-bold">
+                                        {name ? name.charAt(0) : "U"}
+                                    </div>
+                                    <span className="hidden md:inline text-xs font-semibold max-w-[120px] truncate">{name}</span>
+                                    <i className="fa-solid fa-chevron-down text-[10px]"></i>
+                                </button>
+
+                                {showMenu && (
+                                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl py-2 border border-slate-100 text-slate-800 z-50 animate-fade-in">
+                                        <div className="px-4 py-2 border-b border-slate-100">
+                                            <p className="text-xs font-bold text-slate-900">{name}</p>
+                                            <p className="text-[11px] text-slate-500 font-medium">{userRole === "DOCTOR" ? "Compte Médecin" : "Compte Patient"}</p>
+                                        </div>
+                                        <button
+                                            onClick={() => { setShowMenu(false); onNavigate("profile"); }}
+                                            className="w-full px-4 py-2 text-left text-xs font-semibold hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                                        >
+                                            <i className="fa-regular fa-user text-teal-600"></i> Mon Profil
+                                        </button>
+                                        <div className="border-t border-slate-100 my-1"></div>
+                                        <button
+                                            onClick={() => { setShowMenu(false); onLogout(); }}
+                                            className="w-full px-4 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                                        >
+                                            <i className="fa-solid fa-arrow-right-from-bracket"></i> Se Déconnecter
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </header>
+            );
+        }
+
+        function EmergencyBanner() {
+            return (
+                <div className="bg-rose-50 border border-rose-200/70 rounded-2xl p-3.5 flex items-center gap-3 text-rose-900 shadow-sm my-3">
+                    <div className="w-10 h-10 rounded-full bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                        <i className="fa-solid fa-triangle-exclamation text-lg"></i>
+                    </div>
+                    <div>
+                        <h4 className="text-xs font-bold text-rose-700">Avis important - Urgences Vitales</h4>
+                        <p className="text-[11px] text-slate-600 leading-snug">
+                            L'application ne remplace pas le SAMU. En cas d'urgence médicale vitale, composez immédiatement le <strong className="text-rose-700">190</strong>.
+                        </p>
+                    </div>
+                </div>
+            );
+        }
+
+        function StatusBadge({ status }) {
+            const badges = {
+                CONFIRMED: { bg: "bg-emerald-100 text-emerald-800 border-emerald-200", label: "Confirmé 🟢" },
+                PENDING: { bg: "bg-amber-100 text-amber-800 border-amber-200", label: "En attente 🟡" },
+                COMPLETED: { bg: "bg-blue-100 text-blue-800 border-blue-200", label: "Terminé 🔵" },
+                CANCELLED: { bg: "bg-rose-100 text-rose-800 border-rose-200", label: "Annulé 🔴" },
+                REJECTED: { bg: "bg-rose-100 text-rose-800 border-rose-200", label: "Refusé 🔴" }
+            };
+            const b = badges[status] || badges.CONFIRMED;
+            return (
+                <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${b.bg}`}>
+                    {b.label}
+                </span>
+            );
+        }
+
+        function App() {
+            const [isAuthenticated, setIsAuthenticated] = useState(false);
+            const [userRole, setUserRole] = useState("PATIENT");
+            const [currentTab, setCurrentTab] = useState("home");
+
+            const [currentPatient, setCurrentPatient] = useState(INITIAL_PATIENT);
+            const [doctorProfile, setDoctorProfile] = useState(INITIAL_DOCTOR);
+
+            const [doctors, setDoctors] = useState([INITIAL_DOCTOR]);
+            const [appointments, setAppointments] = useState([]);
+            const [medicalDocs, setMedicalDocs] = useState([]);
+            const [healthMetrics, setHealthMetrics] = useState([]);
+            const [notifications, setNotifications] = useState([]);
+            const [chatMessages, setChatMessages] = useState([]);
+            const [doctorSchedule, setDoctorSchedule] = useState([]);
+            const [doctorVacations, setDoctorVacations] = useState([]);
+            const [revenueStats, setRevenueStats] = useState({ totalRevenue: 0, todayCount: 0, videoCount: 0, inPersonCount: 0, weeklyRevenues: {} });
+
+            const [serverStatus, setServerStatus] = useState(false);
+            const [selectedDoctorForBookingId, setSelectedDoctorForBookingId] = useState("doc_1");
+            const [searchInitialSpecialty, setSearchInitialSpecialty] = useState(null);
+
+            useEffect(() => {
+                async function checkPing() {
+                    const res = await apiCall("GET", "/api/ping");
+                    if (res && res.status === "success") {
+                        setServerStatus(true);
+                    } else {
+                        setServerStatus(false);
+                    }
+                }
+                checkPing();
+            }, []);
+
+            const loadAllData = async () => {
+                const docRes = await apiCall("GET", "/api/doctors");
+                if (docRes && docRes.doctors) setDoctors(docRes.doctors);
+
+                const aptRes = await apiCall("GET", `/api/appointments?patientId=${currentPatient.id}`);
+                if (aptRes && aptRes.appointments) setAppointments(aptRes.appointments);
+
+                const docMedRes = await apiCall("GET", `/api/medical_documents?patientId=${currentPatient.id}`);
+                if (docMedRes && docMedRes.documents) setMedicalDocs(docMedRes.documents);
+
+                const hmRes = await apiCall("GET", `/api/health_metrics?patientId=${currentPatient.id}`);
+                if (hmRes && hmRes.metrics) setHealthMetrics(hmRes.metrics);
+
+                const notifRes = await apiCall("GET", `/api/notifications?userId=${currentPatient.id}`);
+                if (notifRes && notifRes.notifications) setNotifications(notifRes.notifications);
+
+                const msgRes = await apiCall("GET", `/api/chat_messages?userId=${currentPatient.id}`);
+                if (msgRes && msgRes.messages) setChatMessages(msgRes.messages);
+
+                const schedRes = await apiCall("GET", `/api/doctor_schedule?doctorId=doc_1`);
+                if (schedRes && schedRes.schedules) setDoctorSchedule(schedRes.schedules);
+
+                const vacRes = await apiCall("GET", `/api/doctor_vacations?doctorId=doc_1`);
+                if (vacRes && vacRes.vacations) setDoctorVacations(vacRes.vacations);
+
+                const revRes = await apiCall("GET", `/api/doctor_revenue_stats?doctorId=doc_1`);
+                if (revRes && revRes.totalRevenue !== undefined) setRevenueStats(revRes);
+            };
+
+            useEffect(() => {
+                if (isAuthenticated) {
+                    loadAllData();
+                    const interval = setInterval(loadAllData, 5000);
+                    return () => clearInterval(interval);
+                }
+            }, [isAuthenticated, userRole]);
+
+            const handleLoginSuccess = (userObj, role) => {
+                setIsAuthenticated(true);
+                setUserRole(role);
+                if (userObj) {
+                    if (role === "PATIENT") {
+                        setCurrentPatient(prev => ({
+                            ...prev,
+                            id: userObj.patient_id || userObj.id || "pat_1",
+                            userId: userObj.id || "u_pat_1",
+                            name: userObj.full_name || "Amine Ben Ammor",
+                            phone: userObj.phone || "+216 98 123 456",
+                            governorate: userObj.governorate || "Kasserine",
+                            delegation: userObj.delegation || "Centre Ville"
+                        }));
+                        setCurrentTab("home");
+                    } else {
+                        setDoctorProfile(prev => ({
+                            ...prev,
+                            id: userObj.doctor_id || "doc_1",
+                            userId: userObj.id || "u_doc_1",
+                            name: userObj.full_name || "Dr. Mohamed Ben Salah",
+                            specialtyName: userObj.specialty_name || "Cardiologie",
+                            orderNumber: userObj.order_number || "TN-12845"
+                        }));
+                        setCurrentTab("doctor_home");
+                    }
+                }
+            };
+
+            const renderContent = () => {
+                if (!isAuthenticated) {
+                    return <AuthPage onLoginSuccess={handleLoginSuccess} />;
+                }
+
+                if (userRole === "PATIENT") {
+                    switch (currentTab) {
+                        case "home":
+                            return <PatientHomePage
+                                currentPatient={currentPatient} doctors={doctors} appointments={appointments} healthMetrics={healthMetrics}
+                                onNavigateToSearch={(spec) => { setSearchInitialSpecialty(spec); setCurrentTab("search"); }}
+                                onNavigateToDoctorBooking={(docId) => { setSelectedDoctorForBookingId(docId); setCurrentTab("booking"); }}
+                                onRefresh={loadAllData}
+                            />;
+                        case "search":
+                            return <DoctorSearchPage doctors={doctors} initialSpecialty={searchInitialSpecialty} onSelectDoctor={(docId) => { setSelectedDoctorForBookingId(docId); setCurrentTab("booking"); }} />;
+                        case "booking":
+                            return <DoctorBookingPage doctorId={selectedDoctorForBookingId} doctors={doctors} currentPatient={currentPatient} medicalDocs={medicalDocs} appointments={appointments} onBookingSuccess={() => setCurrentTab("appointments")} onBack={() => setCurrentTab("search")} />;
+                        case "appointments":
+                            return <PatientAppointmentsPage appointments={appointments} onNavigateToSearch={() => setCurrentTab("search")} onRefresh={loadAllData} />;
+                        case "dossier":
+                            return <MedicalDossierPage currentPatient={currentPatient} medicalDocs={medicalDocs} doctors={doctors} onRefresh={loadAllData} />;
+                        case "chat":
+                            return <ChatMessengerPage currentUserId={currentPatient.id} currentUserName={currentPatient.name} userRole="PATIENT" doctors={doctors} chatMessages={chatMessages} onRefresh={loadAllData} />;
+                        case "notifs":
+                            return <NotificationsPage notifications={notifications} userId={currentPatient.id} onRefresh={loadAllData} />;
+                        case "profile":
+                            return <PatientProfilePage currentPatient={currentPatient} onLogout={() => setIsAuthenticated(false)} onRefresh={loadAllData} />;
+                        default:
+                            return <PatientHomePage currentPatient={currentPatient} doctors={doctors} appointments={appointments} healthMetrics={healthMetrics} onNavigateToSearch={() => setCurrentTab("search")} onNavigateToDoctorBooking={(id) => { setSelectedDoctorForBookingId(id); setCurrentTab("booking"); }} onRefresh={loadAllData} />;
+                    }
+                } else {
+                    switch (currentTab) {
+                        case "doctor_home":
+                        case "home":
+                            return <DoctorHomePage doctorProfile={doctorProfile} appointments={appointments} revenueStats={revenueStats} onRefresh={loadAllData} />;
+                        case "agenda":
+                            return <DoctorAgendaPage doctorProfile={doctorProfile} appointments={appointments} medicalDocs={medicalDocs} onRefresh={loadAllData} />;
+                        case "schedule":
+                            return <DoctorSchedulePage doctorProfile={doctorProfile} doctorSchedule={doctorSchedule} doctorVacations={doctorVacations} onRefresh={loadAllData} />;
+                        case "dossier":
+                            return <DoctorPatientDossierPage doctorProfile={doctorProfile} appointments={appointments} medicalDocs={medicalDocs} onRefresh={loadAllData} />;
+                        case "chat":
+                            return <ChatMessengerPage currentUserId={doctorProfile.id} currentUserName={doctorProfile.name} userRole="DOCTOR" doctors={doctors} appointments={appointments} chatMessages={chatMessages} onRefresh={loadAllData} />;
+                        case "notifs":
+                            return <NotificationsPage notifications={notifications} userId={doctorProfile.id} onRefresh={loadAllData} />;
+                        case "profile":
+                            return <DoctorProfilePage doctorProfile={doctorProfile} onLogout={() => setIsAuthenticated(false)} onRefresh={loadAllData} />;
+                        default:
+                            return <DoctorHomePage doctorProfile={doctorProfile} appointments={appointments} revenueStats={revenueStats} onRefresh={loadAllData} />;
+                    }
+                }
+            };
+
+            const patientTabs = [
+                { id: "home", label: "Accueil", icon: "fa-house" },
+                { id: "search", label: "Recherche", icon: "fa-magnifying-glass" },
+                { id: "appointments", label: "RDV", icon: "fa-calendar-check" },
+                { id: "dossier", label: "Docs", icon: "fa-folder-closed" },
+                { id: "chat", label: "Chat", icon: "fa-comments" },
+                { id: "notifs", label: "Notifs", icon: "fa-bell" },
+                { id: "profile", label: "Profil", icon: "fa-user" }
+            ];
+
+            const doctorTabs = [
+                { id: "doctor_home", label: "Tableau", icon: "fa-chart-pie" },
+                { id: "agenda", label: "Agenda", icon: "fa-calendar-days" },
+                { id: "schedule", label: "Horaire", icon: "fa-clock" },
+                { id: "dossier", label: "Docs", icon: "fa-folder-open" },
+                { id: "chat", label: "Chat", icon: "fa-comments" },
+                { id: "notifs", label: "Notifs", icon: "fa-bell" },
+                { id: "profile", label: "Profil", icon: "fa-user-doctor" }
+            ];
+
+            const activeNavTabs = userRole === "DOCTOR" ? doctorTabs : patientTabs;
+
+            return (
+                <div className="flex flex-col min-h-screen bg-[#F8FAF9]">
+                    {isAuthenticated && (
+                        <Header
+                            userRole={userRole} currentPatient={currentPatient} doctorProfile={doctorProfile}
+                            onNavigate={(tab) => setCurrentTab(tab)} onLogout={() => setIsAuthenticated(false)} serverStatus={serverStatus}
+                        />
+                    )}
+
+                    <main className="flex-1 max-w-7xl w-full mx-auto pb-24">
+                        {renderContent()}
+                    </main>
+
+                    {isAuthenticated && currentTab !== "booking" && (
+                        <nav className="fixed bottom-0 left-0 right-0 bg-[#0F2537] text-slate-300 shadow-2xl border-t border-slate-800 z-30">
+                            <div className="max-w-md mx-auto flex items-center justify-around h-14 px-2">
+                                {activeNavTabs.map(t => {
+                                    const isSelected = currentTab === t.id;
+                                    return (
+                                        <button
+                                            key={t.id}
+                                            onClick={() => setCurrentTab(t.id)}
+                                            className={`flex flex-col items-center justify-center flex-1 h-full transition-all ${
+                                                isSelected ? "text-white" : "text-slate-400 hover:text-slate-200"
+                                            }`}
+                                        >
+                                            <div className={`flex items-center justify-center rounded-full transition-all ${
+                                                isSelected ? "w-7 h-7 bg-teal-600 text-white shadow-md scale-110" : "w-6 h-6"
+                                            }`}>
+                                                <i className={`fa-solid ${t.icon} text-xs`}></i>
+                                            </div>
+                                            <span className={`text-[9px] mt-0.5 ${isSelected ? "font-extrabold text-white" : "font-medium"}`}>
+                                                {t.label}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </nav>
+                    )}
+                </div>
+            );
+        }
+
+        function AuthPage({ onLoginSuccess }) {
+            const [isRegisterMode, setIsRegisterMode] = useState(false);
+            const [selectedRole, setSelectedRole] = useState("PATIENT");
+
+            const [fullName, setFullName] = useState("");
+            const [phone, setPhone] = useState("");
+            const [password, setPassword] = useState("");
+            const [confirmPassword, setConfirmPassword] = useState("");
+            const [governorate, setGovernorate] = useState("Tunis");
+            const [delegation, setDelegation] = useState("Centre Ville");
+            const [gender, setGender] = useState("Homme");
+            const [birthDate, setBirthDate] = useState("");
+            const [specialtyName, setSpecialtyName] = useState("Cardiologie");
+            const [orderNumber, setOrderNumber] = useState("");
+
+            const [isLoading, setIsLoading] = useState(false);
+            const [errorMessage, setErrorMessage] = useState(null);
+            const [showForgotPassword, setShowForgotPassword] = useState(false);
+
+            const availableDelegations = GOVERNORATE_DELEGATIONS[governorate] || ["Centre Ville", "Nord", "Sud"];
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setErrorMessage(null);
+
+                if (isRegisterMode) {
+                    if (!fullName || !phone || !password) {
+                        setErrorMessage("Veuillez remplir tous les champs obligatoires.");
+                        return;
+                    }
+                    if (password !== confirmPassword) {
+                        setErrorMessage("La confirmation du mot de passe ne correspond pas.");
+                        return;
+                    }
+                    setIsLoading(true);
+                    const res = await apiCall("POST", "/api/register", {
+                        fullName, phone, password, role: selectedRole,
+                        governorate, delegation, gender, birthDate,
+                        specialtyName, orderNumber
+                    });
+                    setIsLoading(false);
+                    if (res && res.status === "success") {
+                        setIsRegisterMode(false);
+                        alert("Compte créé avec succès ! Connectez-vous à présent.");
+                    } else {
+                        setErrorMessage(res.message || "Erreur lors de la création du compte.");
+                    }
+                } else {
+                    if (!phone || !password) {
+                        setErrorMessage("Veuillez saisir votre téléphone et mot de passe.");
+                        return;
+                    }
+                    setIsLoading(true);
+                    const res = await apiCall("POST", "/api/login", { phone, password });
+                    setIsLoading(false);
+
+                    if (res && res.status === "success") {
+                        const role = res.user.role || "PATIENT";
+                        onLoginSuccess(res.user, role);
+                    } else {
+                        setErrorMessage(res.message || "Identifiants incorrects.");
+                    }
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-[#F5F8FA] flex items-center justify-center p-4">
+                    <div className="max-w-md w-full bg-white rounded-3xl shadow-xl p-6 md:p-8 border border-slate-100">
+                        <div className="flex justify-center mb-6">
+                            <TabibConnectLogo size="lg" />
+                        </div>
+
+                        <h2 className="text-center text-lg font-extrabold text-slate-900 tracking-wide uppercase mb-6">
+                            {isRegisterMode ? "CRÉATION DE COMPTE" : "AUTHENTIFICATION"}
+                        </h2>
+
+                        {isRegisterMode && (
+                            <div className="mb-6">
+                                <label className="block text-xs font-bold text-slate-800 mb-2">Choisissez votre espace</label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedRole("PATIENT")}
+                                        className={`p-3 rounded-2xl border text-left transition-all ${
+                                            selectedRole === "PATIENT" ? "bg-teal-50 border-teal-500 text-teal-900" : "bg-white border-slate-200 text-slate-700"
+                                        }`}
+                                    >
+                                        <i className="fa-regular fa-user text-teal-600 text-lg mb-1 block"></i>
+                                        <p className="font-bold text-xs">Espace Patient</p>
+                                        <p className="text-[10px] text-slate-500">Consulter, réserver</p>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedRole("DOCTOR")}
+                                        className={`p-3 rounded-2xl border text-left transition-all ${
+                                            selectedRole === "DOCTOR" ? "bg-teal-50 border-teal-500 text-teal-900" : "bg-white border-slate-200 text-slate-700"
+                                        }`}
+                                    >
+                                        <i className="fa-solid fa-user-doctor text-teal-600 text-lg mb-1 block"></i>
+                                        <p className="font-bold text-xs">Espace Médecin</p>
+                                        <p className="text-[10px] text-slate-500">Agenda, patients</p>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {errorMessage && (
+                            <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-600 text-xs font-bold flex items-center gap-2">
+                                <i className="fa-solid fa-circle-exclamation text-rose-500 text-sm"></i>
+                                <span>{errorMessage}</span>
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            {isRegisterMode && (
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-800 mb-1">Nom et Prénom</label>
+                                    <input
+                                        type="text"
+                                        value={fullName}
+                                        onChange={(e) => setFullName(e.target.value)}
+                                        placeholder="Saisir votre nom et prénom"
+                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                                    />
+                                </div>
+                            )}
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-800 mb-1">Numéro de téléphone (+216)</label>
+                                <input
+                                    type="text"
+                                    value={phone}
+                                    onChange={(e) => setPhone(e.target.value)}
+                                    placeholder="Saisir votre numéro"
+                                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-800 mb-1">Mot de passe</label>
+                                <input
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Saisir votre mot de passe"
+                                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                                />
+                            </div>
+
+                            {isRegisterMode && (
+                                <>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-800 mb-1">Confirmation du mot de passe</label>
+                                        <input
+                                            type="password"
+                                            value={confirmPassword}
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                            placeholder="Confirmer votre mot de passe"
+                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-800 mb-1">Gouvernorat</label>
+                                            <select
+                                                value={governorate}
+                                                onChange={(e) => setGovernorate(e.target.value)}
+                                                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:ring-2 focus:ring-teal-500 outline-none bg-white"
+                                            >
+                                                {GOVERNORATES.map(g => <option key={g} value={g}>{g}</option>)}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-800 mb-1">Délégation</label>
+                                            <select
+                                                value={delegation}
+                                                onChange={(e) => setDelegation(e.target.value)}
+                                                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:ring-2 focus:ring-teal-500 outline-none bg-white"
+                                            >
+                                                {availableDelegations.map(d => <option key={d} value={d}>{d}</option>)}
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-800 mb-1">Genre</label>
+                                            <div className="flex gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setGender("Homme")}
+                                                    className={`flex-1 py-2 rounded-xl border text-xs font-bold ${gender === "Homme" ? "bg-teal-50 border-teal-500 text-teal-700" : "bg-white border-slate-200 text-slate-700"}`}
+                                                >Homme</button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setGender("Femme")}
+                                                    className={`flex-1 py-2 rounded-xl border text-xs font-bold ${gender === "Femme" ? "bg-teal-50 border-teal-500 text-teal-700" : "bg-white border-slate-200 text-slate-700"}`}
+                                                >Femme</button>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-800 mb-1">Date de naissance</label>
+                                            <input
+                                                type="text"
+                                                value={birthDate}
+                                                onChange={(e) => setBirthDate(formatDateInput(e.target.value))}
+                                                placeholder="JJ/MM/AAAA"
+                                                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 outline-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {selectedRole === "DOCTOR" && (
+                                        <>
+                                            <div>
+                                                <label className="block text-xs font-bold text-slate-800 mb-1">Spécialité Médicale</label>
+                                                <select
+                                                    value={specialtyName}
+                                                    onChange={(e) => setSpecialtyName(e.target.value)}
+                                                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:ring-2 focus:ring-teal-500 outline-none bg-white"
+                                                >
+                                                    {SPECIALTIES.map(s => <option key={s} value={s}>{s}</option>)}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-bold text-slate-800 mb-1">N° Ordre des Médecins</label>
+                                                <input
+                                                    type="text"
+                                                    value={orderNumber}
+                                                    onChange={(e) => setOrderNumber(e.target.value)}
+                                                    placeholder="Ex: TN-12845"
+                                                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 outline-none"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
+                                </>
+                            )}
+
+                            <button
+                                type="submit"
+                                disabled={isLoading}
+                                className="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white rounded-2xl font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 mt-4"
+                            >
+                                {isLoading ? (
+                                    <i className="fa-solid fa-spinner animate-spin"></i>
+                                ) : (
+                                    <>
+                                        <i className={`fa-solid ${isRegisterMode ? "fa-user-plus" : "fa-right-to-bracket"}`}></i>
+                                        <span>{isRegisterMode ? "Créer mon compte" : "Se connecter"}</span>
+                                    </>
+                                )}
+                            </button>
+                        </form>
+
+                        <div className="flex justify-between items-center mt-6 text-xs font-bold text-teal-600">
+                            <button type="button" onClick={() => setShowForgotPassword(true)} className="hover:underline">
+                                Mot de passe oublié ?
+                            </button>
+                            <button type="button" onClick={() => { setIsRegisterMode(!isRegisterMode); setErrorMessage(null); }} className="hover:underline">
+                                {isRegisterMode ? "Déjà un compte ? Connexion" : "Créer un compte"}
+                            </button>
+                        </div>
+                    </div>
+
+                    {showForgotPassword && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                            <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-100">
+                                <h3 className="font-extrabold text-base text-slate-900 mb-2">Réinitialisation du mot de passe</h3>
+                                <p className="text-xs text-slate-500 mb-4">Saisissez votre numéro pour réinitialiser votre mot de passe</p>
+                                <input type="text" placeholder="Numéro de téléphone" className="w-full p-3 rounded-xl border text-xs mb-3" />
+                                <input type="password" placeholder="Nouveau mot de passe" className="w-full p-3 rounded-xl border text-xs mb-4" />
+                                <div className="flex gap-2">
+                                    <button onClick={() => setShowForgotPassword(false)} className="flex-1 py-2.5 rounded-xl border text-xs font-bold text-slate-600">Annuler</button>
+                                    <button onClick={() => { alert("Mot de passe réinitialisé !"); setShowForgotPassword(false); }} className="flex-1 py-2.5 bg-teal-600 text-white text-xs font-bold">Réinitialiser</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function PatientHomePage({ currentPatient, doctors, appointments, healthMetrics, onNavigateToSearch, onNavigateToDoctorBooking, onRefresh }) {
+            const [isAddMetricOpen, setIsAddMetricOpen] = useState(false);
+            const upcomingApt = appointments.find(a => a.status === "CONFIRMED" || a.status === "PENDING");
+
+            return (
+                <div className="p-4 space-y-5">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <h1 className="text-xl font-extrabold text-slate-900">Bonjour, {currentPatient.name} 👋</h1>
+                            <p className="text-xs text-slate-500">Adresse : {currentPatient.governorate}, {currentPatient.delegation} | Âge : {calculateAge(currentPatient.birthDate)}</p>
+                        </div>
+                        <div className="w-10 h-10 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center font-bold">
+                            <i className="fa-regular fa-bell text-lg"></i>
+                        </div>
+                    </div>
+
+                    <EmergencyBanner />
+
+                    <div className="grid grid-cols-2 gap-3">
+                        <div onClick={() => onNavigateToSearch(null)} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm cursor-pointer hover:shadow-md transition-all">
+                            <div className="w-10 h-10 rounded-full bg-teal-100 text-teal-600 flex items-center justify-center mb-2"><i className="fa-solid fa-magnifying-glass"></i></div>
+                            <h3 className="text-xs font-bold text-slate-900">Trouver un Médecin</h3>
+                            <p className="text-[10px] text-slate-500">Recherche & Filtres</p>
+                        </div>
+                        <div onClick={() => onNavigateToSearch(null)} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm cursor-pointer hover:shadow-md transition-all">
+                            <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2"><i className="fa-solid fa-hospital"></i></div>
+                            <h3 className="text-xs font-bold text-slate-900">En Cabinet</h3>
+                            <p className="text-[10px] text-slate-500">RDV en présentiel</p>
+                        </div>
+                    </div>
+
+                    <div onClick={() => onNavigateToSearch(null)} className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3 cursor-pointer text-slate-400 text-xs">
+                        <i className="fa-solid fa-magnifying-glass text-teal-600"></i>
+                        <span>Rechercher par nom, spécialité, ville ou délégation...</span>
+                    </div>
+
+                    <div>
+                        <div className="flex justify-between items-center mb-2">
+                            <h3 className="text-sm font-bold text-slate-900">Spécialités Médicales (15)</h3>
+                            <button onClick={() => onNavigateToSearch(null)} className="text-xs font-bold text-teal-600">Voir tout</button>
+                        </div>
+                        <div className="flex gap-3 overflow-x-auto pb-2">
+                            {SPECIALTIES.map(s => (
+                                <div key={s} onClick={() => onNavigateToSearch(s)} className="bg-teal-50/80 hover:bg-teal-100 p-3 rounded-2xl border border-teal-100 min-w-[110px] text-center cursor-pointer shrink-0 transition-all">
+                                    <div className="w-9 h-9 rounded-full bg-teal-600 text-white flex items-center justify-center mx-auto mb-1.5 shadow-sm"><i className="fa-solid fa-stethoscope text-xs"></i></div>
+                                    <p className="text-[11px] font-bold text-teal-900 truncate">{s}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 className="text-sm font-bold text-slate-900 mb-2">Prochain rendez-vous</h3>
+                        {upcomingApt ? (
+                            <div className="bg-gradient-to-r from-[#1E1B4B] via-[#2563EB] to-[#0D9488] text-white p-5 rounded-3xl shadow-lg">
+                                <div className="flex justify-between items-start mb-4">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center"><i className="fa-solid fa-user-doctor text-xl"></i></div>
+                                        <div>
+                                            <h4 className="font-extrabold text-base">{upcomingApt.doctorName}</h4>
+                                            <p className="text-xs text-white/80">{upcomingApt.specialtyName} • Présentiel en Cabinet 🩺</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex justify-between items-center text-xs border-t border-white/20 pt-3">
+                                    <span className="font-semibold"><i className="fa-regular fa-calendar mr-1.5"></i>{upcomingApt.date} à {upcomingApt.timeSlot}</span>
+                                    <button onClick={() => onNavigateToSearch(null)} className="px-3 py-1.5 bg-white text-teal-800 rounded-xl font-bold hover:bg-slate-100">Voir Cabinet</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center">
+                                <i className="fa-regular fa-calendar-xmark text-3xl text-slate-300 mb-2"></i>
+                                <p className="text-xs text-slate-500 font-medium">Pas de rendez-vous prévu pour le moment.</p>
+                                <button onClick={() => onNavigateToSearch(null)} className="mt-3 px-4 py-2 bg-teal-600 text-white rounded-xl text-xs font-bold">Prendre un rendez-vous</button>
+                            </div>
+                        )}
+                    </div>
+
+                    <div>
+                        <div className="flex justify-between items-center mb-2">
+                            <div>
+                                <h3 className="text-sm font-bold text-slate-900">Suivi de Santé</h3>
+                                <p className="text-[11px] text-slate-500">Bilan de vos constantes médicales</p>
+                            </div>
+                            <button onClick={() => setIsAddMetricOpen(true)} className="px-3 py-1.5 bg-teal-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"><i className="fa-solid fa-plus"></i> Saisir Constante</button>
+                        </div>
+                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                            <HealthMetricsChart metrics={healthMetrics} />
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 className="text-sm font-bold text-slate-900 mb-2">Médecins recommandés</h3>
+                        <div className="space-y-3">
+                            {doctors.slice(0, 3).map(doc => (
+                                <div key={doc.id} onClick={() => onNavigateToDoctorBooking(doc.id)} className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between cursor-pointer hover:border-teal-500 transition-all">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-12 h-12 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center font-bold"><i className="fa-solid fa-user-doctor text-lg"></i></div>
+                                        <div>
+                                            <h4 className="text-xs font-bold text-slate-900">{doc.name}</h4>
+                                            <p className="text-[11px] text-slate-500">{doc.specialtyName} • {doc.governorate}, {doc.delegation}</p>
+                                            <div className="flex items-center gap-1 text-[10px] text-amber-500 font-bold mt-1">
+                                                <i className="fa-solid fa-star"></i>
+                                                <span>{doc.rating || 4.9}</span>
+                                                <span className="text-slate-400 font-normal">({doc.reviewCount || 30} avis)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="text-right">
+                                        <span className="text-sm font-extrabold text-teal-600 block">{doc.priceDt} DT</span>
+                                        <span className="text-[10px] text-slate-400">En Cabinet</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {isAddMetricOpen && <AddMetricModal patientId={currentPatient.id} onClose={() => setIsAddMetricOpen(false)} onSuccess={onRefresh} />}
+                </div>
+            );
+        }
+
+        function HealthMetricsChart({ metrics }) {
+            const canvasRef = useRef(null);
+            const [metricType, setMetricType] = useState("HEART_RATE");
+
+            const filtered = metrics.filter(m => m.metric_type === metricType || m.metricType === metricType);
+            const values = filtered.length > 0 ? filtered.map(m => m.metric_value || m.metricValue).reverse() : [72, 75, 70, 74, 72, 76];
+            const labels = filtered.length > 0 ? filtered.map(m => (m.recorded_date || m.recordedDate || "").slice(0, 8)).reverse() : ["Lun", "Mar", "Mer", "Jeu", "Ven", "Auj."];
+
+            useEffect(() => {
+                if (!canvasRef.current) return;
+                const ctx = canvasRef.current.getContext("2d");
+                if (window.myChart) window.myChart.destroy();
+
+                window.myChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: metricType,
+                            data: values,
+                            borderColor: '#00897B',
+                            backgroundColor: 'rgba(0, 137, 123, 0.15)',
+                            fill: true,
+                            tension: 0.4,
+                            pointBackgroundColor: '#00897B'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: false } }
+                    }
+                });
+            }, [metrics, metricType]);
+
+            return (
+                <div>
+                    <div className="flex justify-between items-center mb-3">
+                        <span className="text-xs font-bold text-slate-800">Évolution de la constante</span>
+                        <select value={metricType} onChange={(e) => setMetricType(e.target.value)} className="text-xs font-bold text-teal-700 bg-teal-50 px-2 py-1 rounded-lg outline-none">
+                            <option value="HEART_RATE">❤️ Pouls</option>
+                            <option value="TENSION">🩸 Tension</option>
+                            <option value="GLYCEMIE">🍬 Glycémie</option>
+                            <option value="TEMPERATURE">🌡️ Température</option>
+                            <option value="WEIGHT">⚖️ Poids</option>
+                        </select>
+                    </div>
+                    <div className="h-36 w-full">
+                        <canvas ref={canvasRef}></canvas>
+                    </div>
+                </div>
+            );
+        }
+
+        function AddMetricModal({ patientId, onClose, onSuccess }) {
+            const [metricType, setMetricType] = useState("TENSION");
+            const [val1, setVal1] = useState("");
+            const [val2, setVal2] = useState("");
+            const [notes, setNotes] = useState("");
+            const [diseaseName, setDiseaseName] = useState("");
+            const [isLoading, setIsLoading] = useState(false);
+
+            const handleSave = async () => {
+                if (!val1 && !diseaseName) return;
+                setIsLoading(true);
+                await apiCall("POST", "/api/add_health_metric", {
+                    patientId, metricType,
+                    metricValue: parseFloat(val1) || 0,
+                    secondaryValue: parseFloat(val2) || null,
+                    notes, diseaseName
+                });
+                setIsLoading(false);
+                onSuccess();
+                onClose();
+            };
+
+            return (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+                        <h3 className="font-extrabold text-base text-slate-900">Enregistrer une Constante</h3>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Type de constante</label>
+                            <select value={metricType} onChange={(e) => setMetricType(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs font-bold bg-white">
+                                <option value="TENSION">🩸 Tension Artérielle</option>
+                                <option value="GLYCEMIE">🍬 Glycémie (Sucre)</option>
+                                <option value="HEART_RATE">❤️ Fréquence Cardiaque</option>
+                                <option value="TEMPERATURE">🌡️ Température</option>
+                                <option value="WEIGHT">⚖️ Poids</option>
+                                <option value="DISEASE">🩺 Pathologie / Maladie</option>
+                            </select>
+                        </div>
+                        {metricType === "TENSION" ? (
+                            <div className="grid grid-cols-2 gap-2">
+                                <input type="number" placeholder="Systolique (120)" value={val1} onChange={(e) => setVal1(e.target.value)} className="p-2.5 rounded-xl border text-xs" />
+                                <input type="number" placeholder="Diastolique (80)" value={val2} onChange={(e) => setVal2(e.target.value)} className="p-2.5 rounded-xl border text-xs" />
+                            </div>
+                        ) : metricType === "DISEASE" ? (
+                            <input type="text" placeholder="Nom de la maladie" value={diseaseName} onChange={(e) => setDiseaseName(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                        ) : (
+                            <input type="number" placeholder="Valeur" value={val1} onChange={(e) => setVal1(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                        )}
+                        <input type="text" placeholder="Remarques / Notes..." value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                        <div className="flex gap-2 pt-2">
+                            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border text-xs font-bold text-slate-600">Annuler</button>
+                            <button onClick={handleSave} disabled={isLoading} className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Enregistrer</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function DoctorSearchPage({ doctors, initialSpecialty, onSelectDoctor }) {
+            const [query, setQuery] = useState("");
+            const [spec, setSpec] = useState(initialSpecialty || "Toutes");
+            const [gov, setGov] = useState("Tous");
+
+            const filtered = doctors.filter(d => {
+                const matchesQuery = !query || d.name.toLowerCase().includes(query.toLowerCase()) || d.specialtyName.toLowerCase().includes(query.toLowerCase());
+                const matchesSpec = spec === "Toutes" || d.specialtyName === spec;
+                const matchesGov = gov === "Tous" || d.governorate === gov;
+                return matchesQuery && matchesSpec && matchesGov;
+            });
+
+            return (
+                <div className="p-4 space-y-4">
+                    <h1 className="text-xl font-extrabold text-slate-900">Rechercher un Médecin</h1>
+                    <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom du médecin ou spécialité..." className="w-full p-3 rounded-2xl border border-slate-200 text-xs outline-none focus:border-teal-600 shadow-sm" />
+                    <div className="grid grid-cols-2 gap-2">
+                        <select value={spec} onChange={(e) => setSpec(e.target.value)} className="p-2.5 rounded-xl border text-xs font-bold bg-white">
+                            <option value="Toutes">Toutes spécialités</option>
+                            {SPECIALTIES.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                        <select value={gov} onChange={(e) => setGov(e.target.value)} className="p-2.5 rounded-xl border text-xs font-bold bg-white">
+                            <option value="Tous">Tous gouvernorats</option>
+                            {GOVERNORATES.map(g => <option key={g} value={g}>{g}</option>)}
+                        </select>
+                    </div>
+                    <p className="text-xs font-bold text-slate-700">{filtered.length} médecin(s) trouvé(s)</p>
+                    <div className="space-y-3">
+                        {filtered.map(doc => (
+                            <div key={doc.id} onClick={() => onSelectDoctor(doc.id)} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm hover:border-teal-500 cursor-pointer space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-12 h-12 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center font-bold"><i className="fa-solid fa-user-doctor text-lg"></i></div>
+                                        <div>
+                                            <h3 className="font-bold text-sm text-slate-900">{doc.name}</h3>
+                                            <p className="text-xs text-slate-500">{doc.specialtyName} • {doc.governorate}, {doc.delegation}</p>
+                                        </div>
+                                    </div>
+                                    <span className="text-sm font-extrabold text-teal-600">{doc.priceDt || 60} DT</span>
+                                </div>
+                                <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-100">
+                                    <span className="text-slate-500">Disponible : Auj. 10:00</span>
+                                    <button className="px-3 py-1.5 bg-teal-600 text-white rounded-xl font-bold">Prendre RDV</button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function DoctorBookingPage({ doctorId, doctors, currentPatient, medicalDocs, appointments, onBookingSuccess, onBack }) {
+            const doc = doctors.find(d => d.id === doctorId) || doctors[0] || INITIAL_DOCTOR;
+            const [date, setDate] = useState("28/02/2026");
+            const [timeSlot, setTimeSlot] = useState("10:00");
+            const [motif, setMotif] = useState("");
+            const [beneficiary, setBeneficiary] = useState(`Moi-même (${currentPatient.name})`);
+            const [selectedDocId, setSelectedDocId] = useState("");
+            const [isLoading, setIsLoading] = useState(false);
+
+            const handleBook = async () => {
+                setIsLoading(true);
+                const res = await apiCall("POST", "/api/book_appointment", {
+                    patientId: currentPatient.id, patientName: currentPatient.name,
+                    doctorId: doc.id, doctorName: doc.name, specialtyName: doc.specialtyName,
+                    date, timeSlot, motif: motif || "Consultation générale", beneficiary, priceDt: doc.priceDt || 60,
+                    paymentMethod: "Paiement au cabinet"
+                });
+
+                if (selectedDocId && res && res.appointmentId) {
+                    await apiCall("POST", "/api/attach_document", {
+                        documentId: selectedDocId, appointmentId: res.appointmentId, doctorId: doc.id, doctorName: doc.name
+                    });
+                }
+                setIsLoading(false);
+                onBookingSuccess();
+            };
+
+            return (
+                <div className="p-4 space-y-4 max-w-lg mx-auto">
+                    <div className="flex items-center gap-3">
+                        <button onClick={onBack} className="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-700"><i className="fa-solid fa-chevron-left text-xs"></i></button>
+                        <h1 className="text-lg font-extrabold text-slate-900">Prise de Rendez-vous</h1>
+                    </div>
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
+                        <div className="w-14 h-14 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xl font-bold"><i className="fa-solid fa-user-doctor"></i></div>
+                        <div>
+                            <h3 className="font-bold text-base text-slate-900">{doc.name}</h3>
+                            <p className="text-xs text-slate-500">{doc.specialtyName} • {doc.governorate}</p>
+                            <p className="text-xs font-bold text-teal-600 mt-1">Tarif : {doc.priceDt || 60} DT (Présentiel en cabinet)</p>
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">Choisir une Date</label>
+                        <input type="text" value={date} onChange={(e) => setDate(e.target.value)} className="w-full p-3 rounded-xl border text-xs font-bold" />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">Créneau horaire disponible</label>
+                        <div className="grid grid-cols-3 gap-2">
+                            {["08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "14:00", "15:30", "16:00"].map(slot => (
+                                <button key={slot} onClick={() => setTimeSlot(slot)} className={`py-2 rounded-xl text-xs font-bold border transition-all ${timeSlot === slot ? "bg-teal-600 text-white border-teal-600" : "bg-white text-slate-700 border-slate-200"}`}>{slot}</button>
+                            ))}
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">Pour qui est ce rendez-vous ?</label>
+                        <select value={beneficiary} onChange={(e) => setBeneficiary(e.target.value)} className="w-full p-3 rounded-xl border text-xs font-bold bg-white">
+                            <option value={`Moi-même (${currentPatient.name})`}>Moi-même ({currentPatient.name})</option>
+                            {currentPatient.relatives.map(r => <option key={r.id} value={`${r.name} (${r.relation})`}>{r.name} ({r.relation})</option>)}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">Motif de la consultation</label>
+                        <input type="text" value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="Symptômes ou motif..." className="w-full p-3 rounded-xl border text-xs" />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">📎 Pièce jointe / Document médical (Optionnel)</label>
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="w-full p-3 rounded-xl border text-xs bg-white">
+                            <option value="">Aucun document rattaché</option>
+                            {medicalDocs.map(d => <option key={d.id} value={d.id}>{d.title} ({d.category})</option>)}
+                        </select>
+                    </div>
+                    <button onClick={handleBook} disabled={isLoading} className="w-full py-3.5 bg-teal-600 text-white rounded-2xl font-bold text-sm shadow-md hover:bg-teal-700 transition-all">{isLoading ? "Enregistrement..." : "Confirmer le RDV"}</button>
+                </div>
+            );
+        }
+
+        function PatientAppointmentsPage({ appointments, onNavigateToSearch, onRefresh }) {
+            const [tab, setTab] = useState("upcoming");
+            const [selectedRecordForPdf, setSelectedRecordForPdf] = useState(null);
+
+            const upcoming = appointments.filter(a => a.status === "CONFIRMED" || a.status === "PENDING");
+            const past = appointments.filter(a => a.status === "COMPLETED" || a.status === "CANCELLED" || a.status === "REJECTED");
+            const displayed = tab === "upcoming" ? upcoming : past;
+
+            const handleCancel = async (aptId) => {
+                if (confirm("Voulez-vous vraiment annuler ce rendez-vous ?")) {
+                    await apiCall("POST", "/api/update_appointment_status", { appointmentId: aptId, status: "CANCELLED" });
+                    onRefresh();
+                }
+            };
+
+            const handleShowPdf = async (apt) => {
+                const recordsRes = await apiCall("GET", `/api/consultation_records?patientId=${apt.patient_id || apt.patientId || "pat_1"}`);
+                let rec = null;
+                if (recordsRes && recordsRes.records) {
+                    rec = recordsRes.records.find(r => r.appointment_id === apt.id || r.appointmentId === apt.id);
+                }
+                if (!rec) {
+                    rec = {
+                        doctorName: apt.doctor_name || apt.doctorName, specialtyName: apt.specialty_name || apt.specialtyName,
+                        patientName: apt.patient_name || apt.patientName, date: apt.date,
+                        diagnosis: `Consultation de contrôle (${apt.motif})`, recommendations: "Traitement et consignes du médecin.",
+                        prescription: { medications: ["PARACETAMOL 1000mg — 1 gélule 3x/j"] }
+                    };
+                }
+                setSelectedRecordForPdf(rec);
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <h1 className="text-xl font-extrabold text-slate-900">Mes Rendez-vous</h1>
+                    <div className="flex border-b border-slate-200">
+                        <button onClick={() => setTab("upcoming")} className={`flex-1 py-2 text-xs font-bold border-b-2 ${tab === "upcoming" ? "border-teal-600 text-teal-600" : "border-transparent text-slate-500"}`}>À venir ({upcoming.length})</button>
+                        <button onClick={() => setTab("past")} className={`flex-1 py-2 text-xs font-bold border-b-2 ${tab === "past" ? "border-teal-600 text-teal-600" : "border-transparent text-slate-500"}`}>Passés ({past.length})</button>
+                    </div>
+
+                    {displayed.length === 0 ? (
+                        <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center">
+                            <i className="fa-regular fa-calendar-xmark text-4xl text-slate-300 mb-2"></i>
+                            <p className="text-xs font-bold text-slate-700">Aucun rendez-vous dans cette catégorie.</p>
+                            <button onClick={onNavigateToSearch} className="mt-3 px-4 py-2 bg-teal-600 text-white rounded-xl text-xs font-bold">Prendre RDV</button>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {displayed.map(apt => (
+                                <div key={apt.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                                    <div className="flex justify-between items-start">
+                                        <div>
+                                            <h3 className="font-bold text-sm text-slate-900">{apt.doctor_name || apt.doctorName}</h3>
+                                            <p className="text-xs text-slate-500">{apt.specialty_name || apt.specialtyName}</p>
+                                        </div>
+                                        <StatusBadge status={apt.status} />
+                                    </div>
+                                    <div className="text-xs space-y-1 text-slate-600 border-t border-slate-100 pt-2">
+                                        <p><strong>Date :</strong> {apt.date} à {apt.time_slot || apt.timeSlot}</p>
+                                        <p><strong>Bénéficiaire :</strong> {apt.beneficiary}</p>
+                                        <p><strong>Motif :</strong> {apt.motif}</p>
+                                    </div>
+                                    <div className="flex justify-between items-center border-t border-slate-100 pt-2">
+                                        <span className="text-xs font-bold text-teal-600">{apt.price_dt || apt.priceDt} DT (Paiement au cabinet)</span>
+                                        {tab === "upcoming" ? (
+                                            <button onClick={() => handleCancel(apt.id)} className="px-3 py-1.5 border border-rose-200 text-rose-600 rounded-xl text-xs font-bold hover:bg-rose-50">Annuler</button>
+                                        ) : apt.status === "COMPLETED" ? (
+                                            <button onClick={() => handleShowPdf(apt)} className="px-3 py-1.5 bg-teal-600 text-white rounded-xl text-xs font-bold">Résultat (PDF)</button>
+                                        ) : null}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {selectedRecordForPdf && <PdfResultModal record={selectedRecordForPdf} onClose={() => setSelectedRecordForPdf(null)} />}
+                </div>
+            );
+        }
+
+        function PdfResultModal({ record, onClose }) {
+            return (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+                        <div className="flex justify-between items-center border-b pb-3">
+                            <h3 className="font-extrabold text-sm text-slate-900">Résultat & Ordonnance (PDF)</h3>
+                            <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
+                        </div>
+                        <div className="p-4 border border-teal-500 rounded-2xl space-y-3 text-xs bg-slate-50">
+                            <div className="flex justify-between items-start border-b pb-2">
+                                <div>
+                                    <h4 className="font-bold text-teal-800">{record.doctorName || record.doctor_name}</h4>
+                                    <p className="text-[10px] text-slate-500">{record.specialtyName || record.specialty_name} • TN-12845</p>
+                                </div>
+                                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Certifié 🟢</span>
+                            </div>
+                            <p><strong>Patient :</strong> {record.patientName || record.patient_name}</p>
+                            <p><strong>Date :</strong> {record.date}</p>
+                            <div className="border-t pt-2"><p className="font-bold text-teal-800">1. Diagnostic :</p><p className="text-slate-700">{record.diagnosis}</p></div>
+                            {record.restDays > 0 && <div className="border-t pt-2 text-rose-700 font-bold">2. Arrêt de travail : {record.restDays} jour(s) de repos médical</div>}
+                            <div className="border-t pt-2"><p className="font-bold text-teal-800">3. Recommandations :</p><p className="text-slate-700">{record.recommendations || "Suivi régulier."}</p></div>
+                            {record.prescription && record.prescription.medications && (
+                                <div className="border-t pt-2"><p className="font-bold text-teal-800">4. Prescription :</p><ul className="list-disc pl-4 space-y-1 text-slate-700">{record.prescription.medications.map((m, i) => <li key={i}>{m}</li>)}</ul></div>
+                            )}
+                        </div>
+                        <div className="flex gap-2">
+                            <button onClick={() => window.print()} className="flex-1 py-2.5 bg-teal-600 text-white rounded-xl text-xs font-bold">Imprimer / PDF</button>
+                            <button onClick={onClose} className="py-2.5 px-4 bg-slate-200 text-slate-700 rounded-xl text-xs font-bold">Fermer</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function MedicalDossierPage({ currentPatient, medicalDocs, doctors, onRefresh }) {
+            const [isAddMode, setIsAddMode] = useState(false);
+            const [title, setTitle] = useState("");
+            const [category, setCategory] = useState("BIOLOGY");
+            const [notes, setNotes] = useState("");
+            const [fileUrl, setFileUrl] = useState("");
+            const [shareDoc, setShareDoc] = useState(null);
+
+            const handleFileUpload = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onloadend = () => { setFileUrl(reader.result); };
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            const handleAddDoc = async () => {
+                if (!title) return;
+                await apiCall("POST", "/api/add_medical_document", { patientId: currentPatient.id, title, category, notes, fileUrl, fileSize: "2.4 Mo" });
+                setTitle(""); setNotes(""); setFileUrl(""); setIsAddMode(false);
+                onRefresh();
+            };
+
+            const handleDelete = async (docId) => {
+                if (confirm("Supprimer ce document ?")) {
+                    await apiCall("POST", "/api/delete_medical_document", { documentId: docId });
+                    onRefresh();
+                }
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <div className="flex justify-between items-center">
+                        <h1 className="text-xl font-extrabold text-slate-900">Dossier Médical</h1>
+                        <button onClick={() => setIsAddMode(!isAddMode)} className="px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold flex items-center gap-1"><i className="fa-solid fa-plus"></i> Ajouter</button>
+                    </div>
+
+                    {isAddMode ? (
+                        <div className="bg-white p-5 rounded-3xl border border-slate-200 space-y-3">
+                            <h3 className="font-bold text-sm text-slate-900">Ajouter un Document</h3>
+                            <input type="text" placeholder="Titre du document..." value={title} onChange={(e) => setTitle(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                            <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs bg-white">
+                                <option value="BIOLOGY">Biologie / Analyses</option>
+                                <option value="IMAGING">Imagerie / Radios</option>
+                                <option value="PRESCRIPTION">Ordonnance</option>
+                                <option value="OTHER">Autre document</option>
+                            </select>
+                            <input type="file" onChange={handleFileUpload} className="w-full text-xs" />
+                            <textarea placeholder="Remarques..." value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs h-20"></textarea>
+                            <div className="flex gap-2">
+                                <button onClick={() => setIsAddMode(false)} className="flex-1 py-2 rounded-xl border text-xs font-bold">Annuler</button>
+                                <button onClick={handleAddDoc} className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">Enregistrer</button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {medicalDocs.map(doc => (
+                                <div key={doc.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                                    <div className="space-y-1">
+                                        <h4 className="font-bold text-xs text-slate-900">{doc.title}</h4>
+                                        <p className="text-[11px] text-slate-500">{doc.category} • {doc.date_added || doc.dateAdded}</p>
+                                        {doc.notes && <p className="text-[11px] text-slate-600">Note: {doc.notes}</p>}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <button onClick={() => setShareDoc(doc)} className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center text-xs"><i className="fa-solid fa-share-nodes"></i></button>
+                                        <button onClick={() => handleDelete(doc.id)} className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-xs"><i className="fa-solid fa-trash"></i></button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {shareDoc && <ShareDocModal doc={shareDoc} doctors={doctors} onClose={() => setShareDoc(null)} onSuccess={onRefresh} />}
+                </div>
+            );
+        }
+
+        function ShareDocModal({ doc, doctors, onClose, onSuccess }) {
+            const [docId, setDocId] = useState(doctors[0]?.id || "doc_1");
+
+            const handleShare = async () => {
+                const targetDoc = doctors.find(d => d.id === docId);
+                await apiCall("POST", "/api/share_document", { documentId: doc.id, doctorId: docId, doctorName: targetDoc?.name || "Dr. Médecin", days: 30 });
+                onSuccess();
+                onClose();
+            };
+
+            return (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+                        <h3 className="font-extrabold text-sm text-slate-900">Partager {doc.title}</h3>
+                        <select value={docId} onChange={(e) => setDocId(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs bg-white font-bold">
+                            {doctors.map(d => <option key={d.id} value={d.id}>{d.name} ({d.specialtyName})</option>)}
+                        </select>
+                        <div className="flex gap-2">
+                            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border text-xs font-bold">Annuler</button>
+                            <button onClick={handleShare} className="flex-1 py-2.5 bg-teal-600 text-white rounded-xl text-xs font-bold">Partager (30j)</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function ChatMessengerPage({ currentUserId, currentUserName, userRole, doctors, appointments, chatMessages, onRefresh }) {
+            const [selectedPartner, setSelectedPartner] = useState(null);
+            const [inputMsg, setInputMsg] = useState("");
+
+            const handleSend = async () => {
+                if (!inputMsg || !selectedPartner) return;
+                await apiCall("POST", "/api/send_chat_message", {
+                    senderId: currentUserId, senderName: currentUserName, receiverId: selectedPartner.id, receiverName: selectedPartner.name,
+                    isDoctor: userRole === "DOCTOR", text: inputMsg, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                });
+                setInputMsg("");
+                onRefresh();
+            };
+
+            const partners = userRole === "PATIENT" ? doctors : (appointments ? appointments.map(a => ({ id: a.patient_id || a.patientId || "pat_1", name: a.patient_name || a.patientName })) : []);
+            const activeMessages = selectedPartner ? chatMessages.filter(m => m.sender_id === selectedPartner.id || m.receiver_id === selectedPartner.id || m.senderId === selectedPartner.id || m.receiverId === selectedPartner.id) : [];
+
+            return (
+                <div className="p-4 space-y-4 max-w-2xl mx-auto">
+                    <h1 className="text-xl font-extrabold text-slate-900">Messenger Discussions</h1>
+
+                    {!selectedPartner ? (
+                        <div className="space-y-3">
+                            {partners.map(p => (
+                                <div key={p.id} onClick={() => setSelectedPartner(p)} className="bg-white p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between cursor-pointer hover:border-teal-500">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold text-xs">{p.name ? p.name.charAt(0) : "P"}</div>
+                                        <div>
+                                            <h4 className="font-bold text-xs text-slate-900">{p.name}</h4>
+                                            <p className="text-[10px] text-emerald-600 font-bold">🟢 En ligne</p>
+                                        </div>
+                                    </div>
+                                    <i className="fa-solid fa-chevron-right text-xs text-slate-400"></i>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="bg-white rounded-3xl border border-slate-200 shadow-lg flex flex-col h-[500px]">
+                            <div className="p-4 border-b flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                    <button onClick={() => setSelectedPartner(null)} className="text-slate-600"><i className="fa-solid fa-arrow-left"></i></button>
+                                    <div>
+                                        <h3 className="font-bold text-xs text-slate-900">{selectedPartner.name}</h3>
+                                        <p className="text-[10px] text-emerald-600">En ligne</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="flex-1 p-4 overflow-y-auto space-y-3">
+                                {activeMessages.map((m, i) => {
+                                    const isMe = (m.sender_id || m.senderId) === currentUserId || (userRole === "DOCTOR" ? m.is_doctor || m.isDoctor : !(m.is_doctor || m.isDoctor));
+                                    return (
+                                        <div key={i} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                                            <div className={`p-3 rounded-2xl max-w-[80%] text-xs ${isMe ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-800"}`}>
+                                                <p>{m.text}</p>
+                                                <span className="text-[9px] opacity-75 block text-right mt-1">{m.timestamp}</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="p-3 border-t flex gap-2">
+                                <input type="text" value={inputMsg} onChange={(e) => setInputMsg(e.target.value)} placeholder="Écrire un message..." className="flex-1 p-2.5 rounded-full border text-xs outline-none" />
+                                <button onClick={handleSend} className="w-10 h-10 rounded-full bg-teal-600 text-white flex items-center justify-center"><i className="fa-solid fa-paper-plane text-xs"></i></button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function NotificationsPage({ notifications, userId, onRefresh }) {
+            const handleMarkAll = async () => {
+                await apiCall("POST", "/api/mark_notification_read", { userId, markAll: true });
+                onRefresh();
+            };
+
+            const handleClearAll = async () => {
+                await apiCall("POST", "/api/delete_notifications", { userId, clearAll: true });
+                onRefresh();
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <div className="flex justify-between items-center">
+                        <h1 className="text-xl font-extrabold text-slate-900">Notifications</h1>
+                        <div className="flex gap-2">
+                            <button onClick={handleMarkAll} className="text-xs font-bold text-teal-600">Tout lu</button>
+                            <button onClick={handleClearAll} className="text-xs font-bold text-rose-600">Effacer tout</button>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        {notifications.map(n => (
+                            <div key={n.id} className={`p-3.5 rounded-2xl border text-xs space-y-1 ${n.is_read || n.isRead ? "bg-white border-slate-200" : "bg-teal-50 border-teal-200"}`}>
+                                <div className="flex justify-between font-bold text-slate-900">
+                                    <span>{n.title}</span>
+                                    <span className="text-[10px] text-slate-400">{n.timestamp}</span>
+                                </div>
+                                <p className="text-slate-600">{n.message}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function PatientProfilePage({ currentPatient, onLogout, onRefresh }) {
+            const [isAddRel, setIsAddRel] = useState(false);
+            const [relName, setRelName] = useState("");
+            const [relRelation, setRelRelation] = useState("Enfant");
+
+            const handleAddRel = async () => {
+                if (!relName) return;
+                await apiCall("POST", "/api/add_relative", { patientId: currentPatient.id, name: relName, relation: relRelation });
+                setRelName(""); setIsAddRel(false);
+                onRefresh();
+            };
+
+            return (
+                <div className="p-4 space-y-5">
+                    <h1 className="text-xl font-extrabold text-slate-900">Mon Espace Santé</h1>
+
+                    <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+                        <div className="flex items-center gap-4">
+                            <div className="w-14 h-14 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xl font-bold">
+                                <i className="fa-solid fa-user"></i>
+                            </div>
+                            <div>
+                                <h3 className="font-extrabold text-base text-slate-900">{currentPatient.name}</h3>
+                                <p className="text-xs text-slate-500">{currentPatient.phone}</p>
+                                <p className="text-xs text-slate-500">{currentPatient.governorate}, {currentPatient.delegation}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div className="flex justify-between items-center mb-2">
+                            <h3 className="text-sm font-bold text-slate-900">Proches rattachés</h3>
+                            <button onClick={() => setIsAddRel(true)} className="px-3 py-1 bg-teal-600 text-white rounded-xl text-xs font-bold">+ Ajouter</button>
+                        </div>
+
+                        <div className="space-y-2">
+                            {currentPatient.relatives.map(r => (
+                                <div key={r.id} className="bg-white p-3 rounded-2xl border border-slate-200 flex justify-between items-center text-xs">
+                                    <div>
+                                        <p className="font-bold text-slate-900">{r.name}</p>
+                                        <p className="text-slate-500">{r.relation}</p>
+                                    </div>
+                                    <span className="px-2.5 py-1 bg-teal-50 text-teal-700 rounded-full font-bold">{r.relation}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {isAddRel && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                            <div className="bg-white rounded-3xl p-6 max-w-sm w-full space-y-3">
+                                <h3 className="font-bold text-sm">Ajouter un Proche</h3>
+                                <input type="text" placeholder="Nom du proche" value={relName} onChange={(e) => setRelName(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                                <select value={relRelation} onChange={(e) => setRelRelation(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs bg-white font-bold">
+                                    <option value="Enfant">Enfant</option>
+                                    <option value="Parent">Parent</option>
+                                    <option value="Conjoint">Conjoint</option>
+                                    <option value="Frère / Sœur">Frère / Sœur</option>
+                                </select>
+                                <div className="flex gap-2 pt-2">
+                                    <button onClick={() => setIsAddRel(false)} className="flex-1 py-2 rounded-xl border text-xs font-bold">Annuler</button>
+                                    <button onClick={handleAddRel} className="flex-1 py-2 bg-teal-600 text-white rounded-xl text-xs font-bold">Enregistrer</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <button onClick={onLogout} className="w-full py-3 bg-rose-100 text-rose-600 rounded-2xl font-bold text-xs">Se déconnecter</button>
+                </div>
+            );
+        }
+
+        function DoctorHomePage({ doctorProfile, appointments, revenueStats, onRefresh }) {
+            return (
+                <div className="p-4 space-y-4">
+                    <div className="flex justify-between items-center">
+                        <div>
+                            <span className="text-xs font-bold text-teal-600">Espace Médecin 👨‍⚕️</span>
+                            <h1 className="text-xl font-extrabold text-slate-900">{doctorProfile.name}</h1>
+                            <p className="text-xs text-slate-500">{doctorProfile.specialtyName} • {doctorProfile.governorate}</p>
+                        </div>
+                    </div>
+
+                    <div className="bg-gradient-to-r from-[#0F2537] to-[#005B4F] text-white p-5 rounded-3xl shadow-lg flex justify-between items-center">
+                        <div>
+                            <p className="text-xs opacity-80">Revenus du Mois</p>
+                            <h2 className="text-2xl font-extrabold">{revenueStats.totalRevenue || 0} DT</h2>
+                            <p className="text-[10px] opacity-70">Tarif : {doctorProfile.priceDt || 60} DT / consultation</p>
+                        </div>
+                        <div className="bg-white/20 p-3 rounded-2xl text-center">
+                            <p className="text-[10px]">RDV Aujourd'hui</p>
+                            <p className="text-lg font-bold">{revenueStats.todayCount || appointments.length}</p>
+                        </div>
+                    </div>
+
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200">
+                        <h3 className="text-xs font-bold text-slate-800 mb-2">Activités globales</h3>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div className="p-3 bg-slate-50 rounded-xl">
+                                <i className="fa-solid fa-hospital text-teal-600 text-lg mb-1 block"></i>
+                                <span className="font-bold">Présentielles</span>
+                                <p className="text-slate-500">{appointments.filter(a => a.status === "COMPLETED").length} au cabinet</p>
+                            </div>
+                            <div className="p-3 bg-slate-50 rounded-xl">
+                                <i className="fa-solid fa-video text-teal-600 text-lg mb-1 block"></i>
+                                <span className="font-bold">Téléconsultations</span>
+                                <p className="text-slate-500">0 effectuées</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function DoctorAgendaPage({ doctorProfile, appointments, medicalDocs, onRefresh }) {
+            const [selectedAptForResult, setSelectedAptForResult] = useState(null);
+
+            const handleConfirm = async (id) => {
+                if (confirm("Confirmer ce rendez-vous ?")) {
+                    await apiCall("POST", "/api/update_appointment_status", { appointmentId: id, status: "CONFIRMED" });
+                    onRefresh();
+                }
+            };
+
+            const handleRefuse = async (id) => {
+                if (confirm("Refuser ce rendez-vous ?")) {
+                    await apiCall("POST", "/api/update_appointment_status", { appointmentId: id, status: "REJECTED" });
+                    onRefresh();
+                }
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <h1 className="text-xl font-extrabold text-slate-900">Agenda & Consultations</h1>
+
+                    <div className="space-y-3">
+                        {appointments.map(apt => (
+                            <div key={apt.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                                <div className="flex justify-between items-start">
+                                    <div>
+                                        <h3 className="font-bold text-sm text-slate-900">{apt.patient_name || apt.patientName}</h3>
+                                        <p className="text-xs text-slate-500">Bénéficiaire : {apt.beneficiary}</p>
+                                    </div>
+                                    <StatusBadge status={apt.status} />
+                                </div>
+
+                                <p className="text-xs text-slate-600"><strong>RDV :</strong> {apt.date} à {apt.time_slot || apt.timeSlot} • {apt.motif}</p>
+
+                                <div className="flex gap-2 pt-2 border-t border-slate-100">
+                                    {apt.status === "PENDING" && (
+                                        <>
+                                            <button onClick={() => handleConfirm(apt.id)} className="flex-1 py-2 bg-teal-600 text-white rounded-xl text-xs font-bold">Confirmer</button>
+                                            <button onClick={() => handleRefuse(apt.id)} className="flex-1 py-2 bg-rose-100 text-rose-600 rounded-xl text-xs font-bold">Refuser</button>
+                                        </>
+                                    )}
+                                    {apt.status !== "CANCELLED" && apt.status !== "REJECTED" && (
+                                        <button onClick={() => setSelectedAptForResult(apt)} className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">✍️ Saisir Résultat</button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {selectedAptForResult && <DoctorResultModal apt={selectedAptForResult} onClose={() => setSelectedAptForResult(null)} onSuccess={onRefresh} />}
+                </div>
+            );
+        }
+
+        function DoctorResultModal({ apt, onClose, onSuccess }) {
+            const [diagnosis, setDiagnosis] = useState("");
+            const [recommendations, setRecommendations] = useState("");
+            const [restDays, setRestDays] = useState("0");
+            const [medInput, setMedInput] = useState("");
+            const [meds, setMeds] = useState([]);
+
+            const handleSave = async () => {
+                if (!diagnosis) return;
+                await apiCall("POST", "/api/save_consultation_result", {
+                    appointmentId: apt.id, doctorId: apt.doctor_id || "doc_1", doctorName: apt.doctor_name || "Dr. Mohamed Ben Salah",
+                    patientId: apt.patient_id || "pat_1", patientName: apt.patient_name || "Amine Ben Ammor",
+                    specialtyName: apt.specialty_name || "Cardiologie",
+                    diagnosis, recommendations, restDays: parseInt(restDays) || 0, medications: meds
+                });
+                onSuccess();
+                onClose();
+            };
+
+            return (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-3 max-h-[85vh] overflow-y-auto">
+                        <h3 className="font-extrabold text-sm text-slate-900">Saisir Résultat ({apt.patient_name || apt.patientName})</h3>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Diagnostic Médical</label>
+                            <textarea value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} placeholder="Description..." className="w-full p-2.5 rounded-xl border text-xs h-20"></textarea>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Arrêt de travail (Jours de repos)</label>
+                            <input type="number" value={restDays} onChange={(e) => setRestDays(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Recommandations</label>
+                            <input type="text" value={recommendations} onChange={(e) => setRecommendations(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs" />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Prescription Médicament</label>
+                            <div className="flex gap-2">
+                                <input type="text" value={medInput} onChange={(e) => setMedInput(e.target.value)} placeholder="PARACETAMOL 1000mg..." className="flex-1 p-2.5 rounded-xl border text-xs" />
+                                <button onClick={() => { if (medInput) { setMeds([...meds, medInput]); setMedInput(""); } }} className="px-3 bg-teal-600 text-white rounded-xl text-xs font-bold">+</button>
+                            </div>
+                            <ul className="text-xs space-y-1 mt-2">
+                                {meds.map((m, i) => <li key={i} className="bg-slate-100 p-2 rounded-lg font-medium">• {m}</li>)}
+                            </ul>
+                        </div>
+
+                        <div className="flex gap-2 pt-2">
+                            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border text-xs font-bold">Annuler</button>
+                            <button onClick={handleSave} className="flex-1 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl">Enregistrer</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function DoctorSchedulePage({ doctorProfile, doctorSchedule, doctorVacations, onRefresh }) {
+            const [vacDate, setVacDate] = useState("");
+
+            const handleAddVacation = async () => {
+                if (!vacDate) return;
+                await apiCall("POST", "/api/add_doctor_vacation", { doctorId: doctorProfile.id, vacationDate: vacDate, reason: "Congé" });
+                setVacDate("");
+                onRefresh();
+            };
+
+            const handleDeleteVacation = async (vId) => {
+                await apiCall("POST", "/api/delete_doctor_vacation", { vacationId: vId });
+                onRefresh();
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <h1 className="text-xl font-extrabold text-slate-900">Horaires & Congés</h1>
+
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+                        <h3 className="font-bold text-xs text-slate-900">Déclarer un Congé Exceptionnel</h3>
+                        <div className="flex gap-2">
+                            <input type="text" placeholder="JJ/MM/AAAA" value={vacDate} onChange={(e) => setVacDate(formatDateInput(e.target.value))} className="flex-1 p-2.5 rounded-xl border text-xs" />
+                            <button onClick={handleAddVacation} className="px-4 bg-teal-600 text-white rounded-xl text-xs font-bold">Ajouter</button>
+                        </div>
+
+                        <div className="space-y-2 pt-2">
+                            {doctorVacations.map(v => (
+                                <div key={v.id} className="bg-rose-50 border border-rose-200 p-2.5 rounded-xl flex justify-between items-center text-xs">
+                                    <span className="font-bold text-rose-700">🔴 Congé : {v.vacation_date || v.vacationDate}</span>
+                                    <button onClick={() => handleDeleteVacation(v.id)} className="text-rose-600"><i className="fa-solid fa-trash"></i></button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function DoctorPatientDossierPage({ doctorProfile, appointments, medicalDocs, onRefresh }) {
+            const [remarkInput, setRemarkInput] = useState("");
+
+            const handleSaveRemark = async (docId, shareId) => {
+                await apiCall("POST", "/api/update_document_remark", { shareId, documentId: docId, doctorRemark: remarkInput });
+                alert("Remarque enregistrée !");
+                onRefresh();
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <h1 className="text-xl font-extrabold text-slate-900">Documents Patients Partagés</h1>
+
+                    <div className="space-y-3">
+                        {medicalDocs.map(doc => (
+                            <div key={doc.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+                                <h3 className="font-bold text-xs text-slate-900">{doc.title}</h3>
+                                <p className="text-[11px] text-slate-500">{doc.category} • Ajouté le {doc.date_added || doc.dateAdded}</p>
+                                {doc.notes && <p className="text-[11px] text-slate-600">💬 Patient: {doc.notes}</p>}
+
+                                <div className="pt-2 border-t space-y-2">
+                                    <input type="text" placeholder="Ajouter une remarque médicale..." value={remarkInput} onChange={(e) => setRemarkInput(e.target.value)} className="w-full p-2 rounded-xl border text-xs" />
+                                    <button onClick={() => handleSaveRemark(doc.id)} className="px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold">Enregistrer Remarque</button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function DoctorProfilePage({ doctorProfile, onLogout, onRefresh }) {
+            const [price, setPrice] = useState(doctorProfile.priceDt || 60);
+
+            const handleSave = async () => {
+                await apiCall("POST", "/api/update_doctor", { doctorId: doctorProfile.id, priceDt: parseInt(price), bio: doctorProfile.bio });
+                alert("Profil mis à jour !");
+                onRefresh();
+            };
+
+            return (
+                <div className="p-4 space-y-4">
+                    <h1 className="text-xl font-extrabold text-slate-900">Profil Médecin</h1>
+
+                    <div className="bg-white p-5 rounded-3xl border border-slate-200 space-y-3">
+                        <h3 className="font-bold text-sm text-slate-900">{doctorProfile.name}</h3>
+                        <p className="text-xs text-slate-500">{doctorProfile.specialtyName} • N° {doctorProfile.orderNumber}</p>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Tarif consultation (DT)</label>
+                            <input type="number" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full p-2.5 rounded-xl border text-xs font-bold" />
+                        </div>
+
+                        <button onClick={handleSave} className="w-full py-2.5 bg-teal-600 text-white rounded-xl text-xs font-bold">Enregistrer le Tarif</button>
+                    </div>
+
+                    <button onClick={onLogout} className="w-full py-3 bg-rose-100 text-rose-600 rounded-2xl font-bold text-xs">Se déconnecter</button>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
