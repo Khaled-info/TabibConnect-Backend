@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 
@@ -9,12 +10,37 @@ namespace TabibConnect.Api.Data
     public static class Db
     {
         private static bool _tablesChecked = false;
+        private static readonly SemaphoreSlim _initLock = new SemaphoreSlim(1, 1);
+
+        public static async Task EnsureDatabaseExistsAsync(string cs)
+        {
+            var builder = new SqlConnectionStringBuilder(cs);
+            string targetDb = builder.InitialCatalog;
+            if (string.IsNullOrWhiteSpace(targetDb) ||
+                targetDb.Equals("master", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            builder.InitialCatalog = "master";
+            using var masterConn = new SqlConnection(builder.ConnectionString);
+            await masterConn.OpenAsync();
+            using var createCmd = new SqlCommand(
+                "IF DB_ID(@dbName) IS NULL BEGIN DECLARE @sql NVARCHAR(MAX) = N'CREATE DATABASE ' + QUOTENAME(@dbName); EXEC(@sql); END;",
+                masterConn);
+            createCmd.Parameters.Add(P("@dbName", targetDb));
+            await createCmd.ExecuteNonQueryAsync();
+        }
 
         public static async Task EnsureTablesAsync(string cs)
         {
             if (_tablesChecked) return;
+            await _initLock.WaitAsync();
             try
             {
+                if (_tablesChecked) return;
+                await EnsureDatabaseExistsAsync(cs);
+
                 using var conn = new SqlConnection(cs);
                 await conn.OpenAsync();
                 string sql = @"
@@ -285,8 +311,7 @@ BEGIN
     BEGIN
         ALTER TABLE dbo.medical_documents ADD created_at DATETIME NULL DEFAULT GETDATE();
     END;
-    TRY
-    BEGIN
+    BEGIN TRY
         ALTER TABLE dbo.medical_documents ALTER COLUMN file_url VARCHAR(MAX) NULL;
     END TRY
     BEGIN CATCH
@@ -328,8 +353,6 @@ BEGIN
         ALTER TABLE dbo.document_shares ADD created_at DATETIME NULL DEFAULT GETDATE();
     END;
 END;
-    END;
-END;
 
 IF OBJECT_ID(N'dbo.consultation_records', N'U') IS NULL
 BEGIN
@@ -352,10 +375,48 @@ END;";
                 await cmd.ExecuteNonQueryAsync();
                 _tablesChecked = true;
             }
-            catch
+            catch (Exception ex)
             {
-                // Silently handle schema check errors
+                Console.Error.WriteLine($"[Db.EnsureTablesAsync] Database initialization failed: {ex.Message}");
+                throw;
             }
+            finally
+            {
+                _initLock.Release();
+            }
+        }
+
+        public static async Task SeedDemoDataAsync(string cs)
+        {
+            var rows = await QueryAsync(cs, "SELECT COUNT(*) AS nb FROM dbo.users");
+            int count = rows.Count > 0 && rows[0].ContainsKey("nb") ? Convert.ToInt32(rows[0]["nb"]) : 0;
+            if (count > 0) return;
+
+            string seedSql = @"
+IF NOT EXISTS (SELECT 1 FROM dbo.users WHERE id = 'u_pat_1')
+BEGIN
+    INSERT INTO dbo.users (id, phone, password_hash, full_name, email, role, language)
+    VALUES ('u_pat_1', '+216 98 123 456', '123456', N'Amine Ben Ammor', 'amine.ben.ammor@tabibconnect.tn', 'PATIENT', 'FR');
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.patients WHERE id = 'pat_1')
+BEGIN
+    INSERT INTO dbo.patients (id, user_id, birth_date, gender, governorate, delegation, blood_type, allergies, antecedents)
+    VALUES ('pat_1', 'u_pat_1', '14/05/1990', N'Homme', N'Kasserine', N'Centre Ville', 'O+', N'Pénicilline', N'Hypertension artérielle légère');
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.users WHERE id = 'u_doc_1')
+BEGIN
+    INSERT INTO dbo.users (id, phone, password_hash, full_name, email, role, language)
+    VALUES ('u_doc_1', '+216 22 000 111', '123456', N'Dr. Mohamed Ben Salah', 'mohamed.bensalah@tabibconnect.tn', 'DOCTOR', 'FR');
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.doctors WHERE id = 'doc_1')
+BEGIN
+    INSERT INTO dbo.doctors (id, user_id, name, order_number, specialty_name, governorate, delegation, bio, price_dt, rating, review_count, is_favorite)
+    VALUES ('doc_1', 'u_doc_1', N'Dr. Mohamed Ben Salah', 'TN-12845', N'Cardiologie', N'Tunis', N'Centre Ville', N'Spécialiste en cardiologie interventionnelle avec plus de 15 ans d''expérience.', 60, 4.9, 42, 1);
+END;";
+            await ExecAsync(cs, seedSql);
         }
 
         public static SqlParameter P(string name, object value)
